@@ -12,6 +12,7 @@ import { orderDueLabel, orderHave } from './orders.js';
 import { cropCount, levelOf, ripeTrees } from './state.js';
 import { ROWS } from './world.js';
 import { SEASON, eventOn } from './calendar.js';
+import { moonOf } from './moon.js';
 import { drawCropIcon } from './art.js';
 import { button, chip, heading, bar, fitted } from './ui.js';
 import { formatG, roundRect, text } from './util.js';
@@ -329,29 +330,55 @@ function drawReport(ctx, state, ui, t) {
   });
 
   const bx = 536;
+  const bw = 392;
   ctx.fillStyle = 'rgba(16,22,50,0.92)';
-  roundRect(ctx, bx, y + 38, 392, 174, 8);
+  roundRect(ctx, bx, y + 38, bw, 174, 8);
   ctx.fill();
   ctx.strokeStyle = 'rgba(120,130,175,0.4)';
   ctx.lineWidth = 1;
   ctx.stroke();
-  heading(ctx, 'SEASON LEDGER', bx + 14, y + 62, '#8f97c0', 13);
-  const lines = [
-    ['Gross earned', formatG(state.stats.gross), PAL.gold],
-    ['Seed spend', formatG(state.stats.seedSpend), PAL.dim],
-    ['Animal upkeep', formatG(state.stats.upkeep), PAL.dim],
-    ['Best night', formatG(Math.max(0, ...state.stats.ledger.map((r) => r.gross))), PAL.cream],
-    ['Orders delivered', `${state.stats.deliveries}`, PAL.cream],
-    ['Crops harvested', `${state.stats.harvested}`, PAL.cream],
-    ['Trees planted', `${state.orchard.filter((r) => r.unlocked).reduce((n, r) => n + r.trees.length, 0)} · ${ripeTrees(state).length} ripe`, PAL.cream],
-    ['Plots under crop', `${cropCount(state)} of 30`, PAL.cream],
-  ];
-  lines.forEach(([label, value, colour], i) => {
-    const ly = y + 84 + i * 14;
-    text(ctx, label, bx + 14, ly, 13, PAL.dim, { weight: 600 });
-    text(ctx, value, bx + 376, ly, 13, colour, { weight: 700, align: 'right' });
+  heading(ctx, 'NIGHTLY GROSS', bx + 14, y + 60, '#8f97c0', 13);
+  text(ctx, `Net ${formatG(state.stats.gross - state.stats.seedSpend - state.stats.upkeep)}`, bx + bw - 14, y + 60, 13, led.onPace ? PAL.good : PAL.cream, { weight: 700, align: 'right' });
+
+  // Revenue curve: one bar a night, the dashed line is the 300g/day goal.
+  const rows = state.stats.ledger.filter((r) => r.day <= state.day).slice(-14);
+  const gx0 = bx + 14;
+  const gw = bw - 28;
+  const gy = y + 70;
+  const gh = 44;
+  const peak = Math.max(TARGET_PER_DAY, ...rows.map((r) => r.gross));
+  const step = gw / Math.max(1, rows.length);
+  const barW = Math.max(4, step - 3);
+  rows.forEach((r, i) => {
+    const h = Math.max(1.5, (r.gross / peak) * gh);
+    const full = moonOf(r.day).id === 'full';
+    ctx.fillStyle = r.day === state.day ? 'rgba(255,210,122,0.32)' : full ? 'rgba(255,210,122,0.92)' : 'rgba(122,150,220,0.8)';
+    roundRect(ctx, gx0 + i * step, gy + gh - h, barW, h, 2);
+    ctx.fill();
+    if (r.day === 12) text(ctx, '✦', gx0 + i * step + barW / 2, gy - 2, 10, PAL.gold, { weight: 700, align: 'center' });
   });
-  text(ctx, `Net ${formatG(state.stats.gross - state.stats.seedSpend - state.stats.upkeep)} after seed and upkeep`, bx + 14, y + 198, 13, led.onPace ? PAL.good : PAL.dim);
+  const ty = gy + gh - (TARGET_PER_DAY / peak) * gh;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(142,240,176,0.65)';
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(gx0, ty);
+  ctx.lineTo(gx0 + gw, ty);
+  ctx.stroke();
+  ctx.restore();
+  text(ctx, '300g target', gx0 + gw, ty - 3, 11, 'rgba(142,240,176,0.95)', { weight: 700, align: 'right' });
+
+  const avgOf = (list) => (list.length ? list.reduce((s, r) => s + r.gross, 0) / list.length : 0);
+  const fullRows = rows.filter((r) => moonOf(r.day).id === 'full' && r.gross > 0);
+  const otherRows = rows.filter((r) => moonOf(r.day).id !== 'full' && r.gross > 0);
+  const peakRow = rows.reduce((best, r) => (r.gross > (best?.gross ?? -1) ? r : best), null);
+  const market = rows.find((r) => r.day === 12);
+  text(ctx, `peak ${formatG(peakRow?.gross ?? 0)} on night ${peakRow?.day ?? '—'} · avg ${formatG(led.avg)}/night`, gx0, y + 130, 11, PAL.dim, { weight: 600 });
+  text(ctx, `Gross ${formatG(state.stats.gross)}`, gx0, y + 150, 12, PAL.gold, { weight: 700 });
+  text(ctx, `Seed ${formatG(state.stats.seedSpend)} · upkeep ${formatG(state.stats.upkeep)}`, bx + bw - 14, y + 150, 12, PAL.dim, { weight: 600, align: 'right' });
+  text(ctx, `Full-moon nights avg ${formatG(avgOf(fullRows))}g`, gx0, y + 170, 11.5, '#a8d8ff', { weight: 600 });
+  text(ctx, `other nights ${formatG(avgOf(otherRows))}g`, bx + bw - 14, y + 170, 11.5, PAL.dim, { weight: 600, align: 'right' });
+  text(ctx, market ? `Market Night (+40%) paid ${formatG(market.gross)}g` : 'Market Night not played yet', gx0, y + 189, 11.5, PAL.gold, { weight: 600 });
 }
 
 // --- shared ----------------------------------------------------------------

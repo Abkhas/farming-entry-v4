@@ -6,7 +6,7 @@
 import { CLOCK, PAL, SIDEBAR_X, W } from './config.js';
 import { ALL_CROPS, CROPS, CROP_ORDER, isRipe } from './crops.js';
 import { animalCounts, animalIncome, dailyUpkeep } from './animals.js';
-import { eventOn, SEASON } from './calendar.js';
+import { eventOn, nextEvent, SEASON } from './calendar.js';
 import { formatClock, nightLeft } from './daycycle.js';
 import { ledger } from './economy.js';
 import { priceOf, priceTrend, satchelValue, spikeCrop } from './market.js';
@@ -59,11 +59,24 @@ function drawTopBar(ctx, state, ui, t) {
     ctx.strokeStyle = hexA(ev.colour, 0.5);
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    text(ctx, ev.name, bx + 12, 36, 16, ev.colour, { weight: 700 });
+    text(ctx, `${ev.name} · 1 night left`, bx + 12, 36, 16, ev.colour, { weight: 700 });
     text(ctx, ev.id === 'market' ? '+40% sale prices tonight' : ev.id === 'harvest' ? '+60% prices, orders x2' : ev.id === 'meteor' ? 'all crops +1 night growth' : 'no pests, +20 energy', bx + 12, 54, 14, 'rgba(220,226,245,0.85)', { weight: 600 });
   } else {
-    text(ctx, 'Quiet night on the farm', bx + 4, 40, 16, PAL.dim, { weight: 600 });
-    text(ctx, 'No festival until the calendar turns', bx + 4, 58, 14, 'rgba(150,158,190,0.8)');
+    const next = nextEvent(state.day + 1);
+    if (next) {
+      const n = next.day - state.day;
+      ctx.fillStyle = hexA(next.colour, 0.1);
+      roundRect(ctx, bx, 14, 240, 48, 8);
+      ctx.fill();
+      ctx.strokeStyle = hexA(next.colour, 0.35);
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      text(ctx, `${next.name} in ${n} night${n === 1 ? '' : 's'}`, bx + 12, 36, 16, next.colour, { weight: 700 });
+      text(ctx, next.id === 'market' ? '+40% prices — hold stock for it' : next.id === 'harvest' ? '+60% prices and orders x2' : next.id === 'meteor' ? 'plant tonight: +1 night growth' : 'no pests, +20 energy that night', bx + 12, 54, 14, 'rgba(220,226,245,0.85)', { weight: 600 });
+    } else {
+      text(ctx, 'Quiet night on the farm', bx + 4, 40, 16, PAL.dim, { weight: 600 });
+      text(ctx, 'No festival until the calendar turns', bx + 4, 58, 14, 'rgba(150,158,190,0.8)');
+    }
   }
 
   // energy
