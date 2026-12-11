@@ -39,9 +39,12 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 try {
-  writeFileSync(
-    join(out, 'dossier.json'),
-    buildDossier(out, caps),
+  const dossier = buildDossier(out, caps);
+  writeFileSync(join(out, 'dossier.json'), dossier);
+  // A one-line receipt on stdout: what was handed in, so a run's own log says it (the grader keeps the run's output).
+  const shots = readdirSync(join(out, 'screenshots')).filter((name) => /[.](jpe?g|png)$/i.test(name)).sort();
+  console.log(
+    `main.ts: wrote dossier.json (${Buffer.byteLength(dossier)} bytes) for ${countFiles(out, 'game')} game files and ${shots.length} screenshot${shots.length === 1 ? '' : 's'}${shots.length > 0 ? ` (cover: ${shots[0]})` : ''}`,
   );
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
@@ -49,6 +52,26 @@ try {
   // grader keeps a run's output from you, so a local run (above) is where you read this before you submit.
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
+}
+
+/** How many plain files sit under `dir`/`name`, counted as the dossier counts the tree (no links, no directories). */
+function countFiles(dir: string, name: string): number {
+  let total = 0;
+  const stack = [join(dir, name)];
+  while (stack.length > 0) {
+    const path = stack.pop()!;
+    let entries;
+    try {
+      entries = readdirSync(path, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      if (e.isDirectory()) stack.push(join(path, e.name));
+      else if (e.isFile()) total++;
+    }
+  }
+  return total;
 }
 
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
